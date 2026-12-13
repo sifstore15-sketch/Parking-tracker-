@@ -1,0 +1,1794 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-title" content="Tracker Parking" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <title>Tracker Parking — Gestion de Parking Nuit</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <meta name="color-scheme" content="light dark" />
+  <style>
+    html, body {
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+      overflow-x: hidden;
+      -webkit-tap-highlight-color: transparent;
+    }
+    .safe-top {
+      padding-top: env(safe-area-inset-top, 0px);
+    }
+    .safe-bottom {
+      padding-bottom: env(safe-area-inset-bottom, 0px);
+    }
+    .main-safe-bottom {
+      padding-bottom: calc(5.5rem + env(safe-area-inset-bottom, 0px));
+    }
+    .tab-active {
+      background-color: #0f766e;
+      color: #ffffff;
+    }
+    .tab-inactive {
+      color: #475569;
+      background-color: #f1f5f9;
+    }
+    .tab-inactive:hover {
+      background-color: #e2e8f0;
+    }
+    @media (prefers-color-scheme: dark) {
+      .tab-inactive {
+        color: #cbd5e1;
+        background-color: #1e293b;
+      }
+      .tab-inactive:hover {
+        background-color: #334155;
+      }
+    }
+  </style>
+</head>
+<body class="bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 dark:text-slate-100 min-h-screen transition-colors">
+  <!-- Toast notification container -->
+  <div id="toast-container" class="fixed top-4 right-4 z-50 flex flex-col gap-2 max-w-sm w-full pointer-events-none px-4 sm:px-0"></div>
+
+  <!-- Header -->
+  <header class="bg-slate-900 dark:bg-slate-900/95 dark:border-b dark:border-slate-800 text-white shadow-md sticky top-0 z-30 safe-top">
+    <div class="max-w-6xl mx-auto px-3 sm:px-4 py-3 flex items-center justify-between gap-2">
+      <div class="flex items-center shrink-0">
+        <div class="w-10 h-10 rounded-xl bg-teal-500 flex items-center justify-center shrink-0 shadow" title="Tracker Parking">
+          <i data-lucide="bike" class="w-5 h-5 text-white"></i>
+        </div>
+        <h1 id="header-parking-name" class="sr-only">Tracker Parking</h1>
+      </div>
+
+      <div class="flex items-center gap-2 shrink-0">
+        <button type="button" id="btn-open-settings" class="p-2 rounded-lg text-slate-300 hover:bg-slate-800 hover:text-white transition flex items-center gap-1.5 text-xs font-medium" title="Paramètres et Export">
+          <i data-lucide="settings" class="w-4 h-4"></i>
+          <span class="hidden sm:inline">Paramètres</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Demo banner (shown only when sample data is active) -->
+  <div id="demo-banner" class="hidden bg-amber-50 dark:bg-amber-950/60 border-b border-amber-200 dark:border-amber-800">
+    <div class="max-w-6xl mx-auto px-4 py-2 flex flex-wrap items-center justify-between gap-2 text-xs sm:text-sm text-amber-900 dark:text-amber-200">
+      <div class="flex items-center gap-2">
+        <i data-lucide="info" class="w-4 h-4 text-amber-600 shrink-0"></i>
+        <span>Données d'exemple chargées pour tester les compteurs, abonnements, dépenses et reçus.</span>
+      </div>
+      <button type="button" id="btn-clear-demo" class="px-2.5 py-1 rounded-md bg-amber-600 text-white font-medium hover:bg-amber-700 transition text-xs">
+        Effacer et démarrer à zéro
+      </button>
+    </div>
+  </div>
+
+  <main class="max-w-6xl mx-auto px-3 sm:px-4 py-3 sm:py-5 main-safe-bottom space-y-4 sm:space-y-6">
+    <!-- Top KPI Summary Cards (Always visible) -->
+    <section aria-label="Indicateurs clés" class="grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-4">
+      <div class="bg-white dark:bg-slate-900 rounded-2xl p-3 sm:p-4 border border-slate-200 dark:border-slate-800 shadow-sm min-w-0">
+        <div class="flex items-center justify-between text-xs font-medium text-slate-500 dark:text-slate-400">
+          <span>Aujourd'hui</span>
+          <span class="w-7 h-7 rounded-lg bg-teal-50 text-teal-600 flex items-center justify-center">
+            <i data-lucide="calendar-check" class="w-4 h-4"></i>
+          </span>
+        </div>
+        <div class="mt-2 flex items-baseline gap-2">
+          <span id="kpi-today-count" class="text-xl sm:text-2xl font-bold text-slate-900 dark:text-slate-100">0</span>
+          <span class="text-xs text-slate-500 dark:text-slate-400">engins</span>
+        </div>
+        <p id="kpi-today-sub" class="mt-1 text-xs text-teal-700 font-medium">0 garés actuellement</p>
+      </div>
+
+      <div class="bg-white dark:bg-slate-900 rounded-2xl p-3 sm:p-4 border border-slate-200 dark:border-slate-800 shadow-sm min-w-0">
+        <div class="flex items-center justify-between text-xs font-medium text-slate-500 dark:text-slate-400">
+          <span>Cette semaine</span>
+          <span class="w-7 h-7 rounded-lg bg-blue-50 text-blue-600 flex items-center justify-center">
+            <i data-lucide="calendar-days" class="w-4 h-4"></i>
+          </span>
+        </div>
+        <div class="mt-2 flex items-baseline gap-2">
+          <span id="kpi-week-count" class="text-xl sm:text-2xl font-bold text-slate-900 dark:text-slate-100">0</span>
+          <span class="text-xs text-slate-500 dark:text-slate-400">engins</span>
+        </div>
+        <p id="kpi-week-rev" class="mt-1 text-xs text-slate-600 dark:text-slate-400 font-medium">0 F CFA</p>
+      </div>
+
+      <div class="bg-white dark:bg-slate-900 rounded-2xl p-3 sm:p-4 border border-slate-200 dark:border-slate-800 shadow-sm min-w-0">
+        <div class="flex items-center justify-between text-xs font-medium text-slate-500 dark:text-slate-400">
+          <span>Ce mois-ci</span>
+          <span class="w-7 h-7 rounded-lg bg-indigo-50 text-indigo-600 flex items-center justify-center">
+            <i data-lucide="calendar-range" class="w-4 h-4"></i>
+          </span>
+        </div>
+        <div class="mt-2 flex items-baseline gap-2">
+          <span id="kpi-month-count" class="text-xl sm:text-2xl font-bold text-slate-900 dark:text-slate-100">0</span>
+          <span class="text-xs text-slate-500 dark:text-slate-400">engins</span>
+        </div>
+        <p id="kpi-month-rev" class="mt-1 text-xs text-slate-600 dark:text-slate-400 font-medium">0 F CFA</p>
+      </div>
+
+      <div class="bg-white dark:bg-slate-900 rounded-2xl p-3 sm:p-4 border border-slate-200 dark:border-slate-800 shadow-sm min-w-0">
+        <div class="flex items-center justify-between text-xs font-medium text-slate-500 dark:text-slate-400">
+          <span>Cette année</span>
+          <span class="w-7 h-7 rounded-lg bg-emerald-50 text-emerald-600 flex items-center justify-center">
+            <i data-lucide="bar-chart-3" class="w-4 h-4"></i>
+          </span>
+        </div>
+        <div class="mt-2 flex items-baseline gap-2">
+          <span id="kpi-year-count" class="text-xl sm:text-2xl font-bold text-slate-900 dark:text-slate-100">0</span>
+          <span class="text-xs text-slate-500 dark:text-slate-400">engins</span>
+        </div>
+        <p id="kpi-year-rev" class="mt-1 text-xs text-slate-600 dark:text-slate-400 font-medium">0 F CFA</p>
+      </div>
+    </section>
+
+    <!-- VIEW 1: DASHBOARD (Entry Form + Active/Recent List) -->
+    <div id="view-dashboard" class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+      <!-- Left: Registration Form -->
+      <section class="lg:col-span-4 bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm p-5">
+        <div class="flex items-center gap-2 mb-4">
+          <div class="w-8 h-8 rounded-lg bg-teal-600 text-white flex items-center justify-center">
+            <i data-lucide="plus-circle" class="w-4 h-4"></i>
+          </div>
+          <div>
+            <h2 class="font-bold text-base text-slate-900 dark:text-slate-100">Nouvelle entrée (Nuit)</h2>
+            <p class="text-xs text-slate-500 dark:text-slate-400">Enregistrer un tricycle ou une moto</p>
+          </div>
+        </div>
+
+        <!-- Quick-pick for Regulars & Subscribers -->
+        <div class="mb-3.5 p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700">
+          <label for="quick-regular-select" class="block text-[11px] font-semibold text-slate-600 dark:text-slate-400 mb-1">
+            Saisie rapide (Habitué / Abonné)
+          </label>
+          <select id="quick-regular-select" class="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 text-xs bg-white dark:bg-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-teal-500">
+            <option value="">-- Choisir un client habituel --</option>
+          </select>
+        </div>
+
+        <form id="entry-form" class="space-y-3.5">
+          <div>
+            <label for="input-plate" class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">N° Plaque / Badge *</label>
+            <input type="text" id="input-plate" required placeholder="Ex: TRI-04 ou 1234 AB 01"
+              class="w-full px-3 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 text-base sm:text-sm focus:outline-none focus:ring-2 focus:ring-teal-500 focus:border-teal-500 uppercase" />
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-1 gap-3">
+            <div>
+              <label for="input-driver" class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">Nom du chauffeur</label>
+              <input type="text" id="input-driver" placeholder="Ex: Moussa Koné"
+                class="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 text-base sm:text-sm focus:outline-none focus:ring-2 focus:ring-teal-500" />
+            </div>
+            <div>
+              <label for="input-phone" class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">Téléphone (WhatsApp)</label>
+              <input type="tel" id="input-phone" placeholder="Ex: 07 00 00 00 00"
+                class="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 text-base sm:text-sm focus:outline-none focus:ring-2 focus:ring-teal-500" />
+            </div>
+          </div>
+
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label for="input-date" class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">Date d'entrée</label>
+              <input type="date" id="input-date" required
+                class="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 text-base sm:text-sm focus:outline-none focus:ring-2 focus:ring-teal-500" />
+            </div>
+            <div>
+              <label for="input-time" class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">Heure</label>
+              <input type="time" id="input-time" required
+                class="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 text-base sm:text-sm focus:outline-none focus:ring-2 focus:ring-teal-500" />
+            </div>
+          </div>
+
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label for="input-amount" class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">Tarif / nuit (F CFA)</label>
+              <input type="number" id="input-amount" min="0" step="50" required value="500"
+                class="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 text-base sm:text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-teal-500" />
+            </div>
+            <div>
+              <label for="input-payment" class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">Paiement</label>
+              <select id="input-payment"
+                class="w-full px-2.5 py-2 rounded-xl border border-slate-300 dark:border-slate-700 text-base sm:text-sm bg-white dark:bg-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-teal-500">
+                <option value="Espèces">Espèces (Payé)</option>
+                <option value="Wave">Wave (Payé)</option>
+                <option value="Orange Money">Orange Money (Payé)</option>
+                <option value="MTN MoMo">MTN MoMo (Payé)</option>
+                <option value="Moov Money">Moov Money (Payé)</option>
+                <option value="Abonnement">Abonné (Forfait)</option>
+                <option value="Impayé">À payer au matin</option>
+              </select>
+            </div>
+          </div>
+
+          <button type="submit"
+            class="w-full py-2.5 px-4 rounded-xl bg-teal-600 hover:bg-teal-700 text-white font-semibold text-sm shadow-sm transition flex items-center justify-center gap-2">
+            <i data-lucide="check" class="w-4 h-4"></i>
+            Enregistrer l'entrée
+          </button>
+        </form>
+      </section>
+
+      <!-- Right: Parked & Recent Vehicles List -->
+      <section class="lg:col-span-8 bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm p-5">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
+          <div>
+            <h2 class="font-bold text-base text-slate-900 dark:text-slate-100">Registre des engins</h2>
+            <p id="list-subtitle" class="text-xs text-slate-500 dark:text-slate-400">Gérez les sorties du matin, nuits supp. et reçus</p>
+          </div>
+          <div class="relative w-full sm:w-64">
+            <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2"></i>
+            <input type="text" id="search-input" placeholder="Rechercher plaque, ticket, nom..."
+              class="w-full pl-9 pr-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 text-base sm:text-sm focus:outline-none focus:ring-2 focus:ring-teal-500" />
+          </div>
+        </div>
+
+        <!-- Filter Pills -->
+        <div class="flex flex-wrap items-center gap-2 mb-4">
+          <button type="button" data-filter="all" class="filter-btn tab-active px-3 py-1.5 rounded-lg text-xs font-medium transition">
+            Tous
+          </button>
+          <button type="button" data-filter="parked" class="filter-btn tab-inactive px-3 py-1.5 rounded-lg text-xs font-medium transition">
+            Garés actuellement
+          </button>
+          <button type="button" data-filter="unpaid" class="filter-btn tab-inactive px-3 py-1.5 rounded-lg text-xs font-medium transition">
+            Impayés
+          </button>
+          <button type="button" data-filter="exited" class="filter-btn tab-inactive px-3 py-1.5 rounded-lg text-xs font-medium transition">
+            Sortis (Matin)
+          </button>
+        </div>
+
+        <!-- Entries Container -->
+        <div id="entries-list" class="space-y-2.5 max-h-[560px] overflow-y-auto pr-1"></div>
+      </section>
+    </div>
+
+    <!-- VIEW 2: SUBSCRIBERS (Abonnements & Habitués) -->
+    <div id="view-subscribers" class="hidden grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+      <section class="lg:col-span-4 bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm p-5">
+        <div class="flex items-center gap-2 mb-4">
+          <div class="w-8 h-8 rounded-lg bg-indigo-600 text-white flex items-center justify-center">
+            <i data-lucide="award" class="w-4 h-4"></i>
+          </div>
+          <div>
+            <h2 class="font-bold text-base text-slate-900 dark:text-slate-100">Nouvel abonnement</h2>
+            <p class="text-xs text-slate-500 dark:text-slate-400">Forfait semaine ou mois pour habitués</p>
+          </div>
+        </div>
+
+        <form id="sub-form" class="space-y-3.5">
+          <div>
+            <label for="sub-plate" class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">N° Plaque / Badge *</label>
+            <input type="text" id="sub-plate" required placeholder="Ex: TRI-04"
+              class="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 text-base sm:text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 uppercase" />
+          </div>
+          <div>
+            <label for="sub-driver" class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">Nom du chauffeur *</label>
+            <input type="text" id="sub-driver" required placeholder="Ex: Ibrahim Traoré"
+              class="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 text-base sm:text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+          </div>
+          <div>
+            <label for="sub-phone" class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">Téléphone</label>
+            <input type="tel" id="sub-phone" placeholder="Ex: 07 08 12 34 11"
+              class="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 text-base sm:text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+          </div>
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label for="sub-plan" class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">Forfait</label>
+              <select id="sub-plan" class="w-full px-2.5 py-2 rounded-xl border border-slate-300 dark:border-slate-700 text-base sm:text-sm bg-white dark:bg-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                <option value="month">Mensuel (30 j)</option>
+                <option value="week">Hebdo (7 j)</option>
+              </select>
+            </div>
+            <div>
+              <label for="sub-amount" class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">Montant (F CFA)</label>
+              <input type="number" id="sub-amount" min="0" step="500" required value="12000"
+                class="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 text-base sm:text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+            </div>
+          </div>
+          <div>
+            <label for="sub-start" class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">Date de début</label>
+            <input type="date" id="sub-start" required
+              class="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 text-base sm:text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+          </div>
+          <button type="submit"
+            class="w-full py-2.5 px-4 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-semibold text-sm shadow-sm transition">
+            Activer l'abonnement
+          </button>
+        </form>
+      </section>
+
+      <section class="lg:col-span-8 bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm p-5">
+        <div class="flex items-center justify-between mb-4">
+          <div>
+            <h2 class="font-bold text-base text-slate-900 dark:text-slate-100">Abonnés &amp; Clients réguliers</h2>
+            <p class="text-xs text-slate-500 dark:text-slate-400">Les abonnés actifs sont reconnus automatiquement à l'entrée</p>
+          </div>
+          <span id="sub-active-badge" class="px-2.5 py-1 rounded-full bg-indigo-50 text-indigo-700 text-xs font-semibold">0 actifs</span>
+        </div>
+        <div id="subscribers-list" class="space-y-2.5"></div>
+      </section>
+    </div>
+
+    <!-- VIEW 3: EXPENSES (Suivi des dépenses & Caisse nette) -->
+    <div id="view-expenses" class="hidden grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+      <section class="lg:col-span-4 bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm p-5">
+        <div class="flex items-center gap-2 mb-4">
+          <div class="w-8 h-8 rounded-lg bg-rose-600 text-white flex items-center justify-center">
+            <i data-lucide="wallet" class="w-4 h-4"></i>
+          </div>
+          <div>
+            <h2 class="font-bold text-base text-slate-900 dark:text-slate-100">Nouvelle dépense</h2>
+            <p class="text-xs text-slate-500 dark:text-slate-400">Gardiennage, électricité, entretien...</p>
+          </div>
+        </div>
+
+        <form id="expense-form" class="space-y-3.5">
+          <div>
+            <label for="exp-label" class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">Libellé *</label>
+            <input type="text" id="exp-label" required placeholder="Ex: Salaire gardien nuit"
+              class="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 text-base sm:text-sm focus:outline-none focus:ring-2 focus:ring-rose-500" />
+          </div>
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label for="exp-category" class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">Catégorie</label>
+              <select id="exp-category" class="w-full px-2.5 py-2 rounded-xl border border-slate-300 dark:border-slate-700 text-base sm:text-sm bg-white dark:bg-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-rose-500">
+                <option value="Gardiennage">Gardiennage</option>
+                <option value="Électricité / Eau">Électricité / Eau</option>
+                <option value="Entretien">Entretien</option>
+                <option value="Autre">Autre</option>
+              </select>
+            </div>
+            <div>
+              <label for="exp-amount" class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">Montant (F CFA) *</label>
+              <input type="number" id="exp-amount" min="0" step="100" required placeholder="5000"
+                class="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 text-base sm:text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-rose-500" />
+            </div>
+          </div>
+          <div>
+            <label for="exp-date" class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">Date</label>
+            <input type="date" id="exp-date" required
+              class="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 text-base sm:text-sm focus:outline-none focus:ring-2 focus:ring-rose-500" />
+          </div>
+          <button type="submit"
+            class="w-full py-2.5 px-4 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-semibold text-sm shadow-sm transition">
+            Enregistrer la dépense
+          </button>
+        </form>
+      </section>
+
+      <section class="lg:col-span-8 bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm p-5 space-y-4">
+        <div>
+          <h2 class="font-bold text-base text-slate-900 dark:text-slate-100">Caisse nette du mois en cours</h2>
+          <p class="text-xs text-slate-500 dark:text-slate-400">Recettes (passages + abonnements) moins les dépenses</p>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div class="rounded-xl bg-emerald-50 border border-emerald-200 p-3.5">
+            <p class="text-xs font-medium text-emerald-700">Recettes du mois</p>
+            <p id="exp-month-rev" class="text-xl font-bold text-emerald-800 mt-1">0 F CFA</p>
+          </div>
+          <div class="rounded-xl bg-rose-50 border border-rose-200 p-3.5">
+            <p class="text-xs font-medium text-rose-700">Dépenses du mois</p>
+            <p id="exp-month-spent" class="text-xl font-bold text-rose-800 mt-1">0 F CFA</p>
+          </div>
+          <div class="rounded-xl bg-slate-900 text-white p-3.5">
+            <p class="text-xs font-medium text-slate-300">Bénéfice net</p>
+            <p id="exp-month-net" class="text-xl font-bold mt-1">0 F CFA</p>
+          </div>
+        </div>
+
+        <div id="expenses-list" class="space-y-2 max-h-[420px] overflow-y-auto pr-1"></div>
+      </section>
+    </div>
+
+    <!-- VIEW 4: STATISTICS (Day / Week / Month / Year) -->
+    <div id="view-stats" class="hidden space-y-6">
+      <section class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm p-5">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-5">
+          <div>
+            <h2 class="font-bold text-lg text-slate-900 dark:text-slate-100">Analyse par période</h2>
+            <p class="text-xs text-slate-500 dark:text-slate-400">Consultez le nombre exact de tricycles gérés, recettes et caisse nette</p>
+          </div>
+
+          <div class="flex flex-wrap items-center gap-2">
+            <div class="inline-flex rounded-xl bg-slate-100 dark:bg-slate-800 p-1">
+              <button type="button" data-period="day" class="period-btn px-3 py-1.5 rounded-lg text-xs font-semibold transition">Jour</button>
+              <button type="button" data-period="week" class="period-btn px-3 py-1.5 rounded-lg text-xs font-semibold transition">Semaine</button>
+              <button type="button" data-period="month" class="period-btn px-3 py-1.5 rounded-lg text-xs font-semibold transition">Mois</button>
+              <button type="button" data-period="year" class="period-btn px-3 py-1.5 rounded-lg text-xs font-semibold transition">Année</button>
+            </div>
+
+            <div class="flex items-center gap-1 bg-slate-100 dark:bg-slate-800 rounded-xl p-1">
+              <button type="button" id="btn-prev-period" class="p-1.5 rounded-lg hover:bg-white text-slate-700 dark:text-slate-300 transition" title="Période précédente">
+                <i data-lucide="chevron-left" class="w-4 h-4"></i>
+              </button>
+              <span id="period-label" class="px-2 text-xs font-semibold text-slate-800 dark:text-slate-200 min-w-[120px] text-center"></span>
+              <button type="button" id="btn-next-period" class="p-1.5 rounded-lg hover:bg-white text-slate-700 dark:text-slate-300 transition" title="Période suivante">
+                <i data-lucide="chevron-right" class="w-4 h-4"></i>
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Period Summary Row -->
+        <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-6">
+          <div class="rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 p-3.5">
+            <p class="text-xs font-medium text-slate-500 dark:text-slate-400">Total engins gérés</p>
+            <p id="stat-total-count" class="text-xl sm:text-2xl font-bold text-slate-900 dark:text-slate-100 mt-1">0</p>
+          </div>
+          <div class="rounded-xl bg-emerald-50 border border-emerald-200 p-3.5">
+            <p class="text-xs font-medium text-emerald-700">Recettes encaissées</p>
+            <p id="stat-paid-amount" class="text-xl sm:text-2xl font-bold text-emerald-800 mt-1">0 F CFA</p>
+          </div>
+          <div class="rounded-xl bg-rose-50 border border-rose-200 p-3.5">
+            <p class="text-xs font-medium text-rose-700">Impayés / Dépenses</p>
+            <p id="stat-unpaid-amount" class="text-xl sm:text-2xl font-bold text-rose-800 mt-1">0 F CFA</p>
+          </div>
+          <div class="rounded-xl bg-slate-900 text-white p-3.5">
+            <p class="text-xs font-medium text-slate-300">Bénéfice net (Période)</p>
+            <p id="stat-net-amount" class="text-xl sm:text-2xl font-bold mt-1">0 F CFA</p>
+          </div>
+        </div>
+
+        <!-- Charts Grid -->
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+          <div class="lg:col-span-2 bg-slate-50 dark:bg-slate-800/50 rounded-2xl p-4 border border-slate-200 dark:border-slate-700">
+            <h3 id="chart-activity-title" class="text-sm font-bold text-slate-800 dark:text-slate-200 mb-3">Volume de tricycles</h3>
+            <div class="relative h-64">
+              <canvas id="activity-chart"></canvas>
+            </div>
+          </div>
+
+          <div class="bg-slate-50 dark:bg-slate-800/50 rounded-2xl p-4 border border-slate-200 dark:border-slate-700">
+            <h3 class="text-sm font-bold text-slate-800 dark:text-slate-200 mb-3">Modes de paiement</h3>
+            <div class="relative h-64">
+              <canvas id="payment-chart"></canvas>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <!-- Bottom Navigation Bar -->
+  <nav aria-label="Navigation principale" class="fixed bottom-0 inset-x-0 z-30 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border-t border-slate-200 dark:border-slate-800 shadow-[0_-4px_16px_rgba(15,23,42,0.06)] safe-bottom">
+    <div class="max-w-2xl mx-auto px-2 py-1.5 grid grid-cols-4 gap-1">
+      <button type="button" data-view="dashboard" class="nav-btn flex flex-col items-center justify-center gap-0.5 py-1.5 px-2 rounded-xl text-xs font-semibold text-teal-700 bg-teal-50 transition">
+        <i data-lucide="clipboard-list" class="w-5 h-5"></i>
+        <span>Tableau</span>
+      </button>
+      <button type="button" data-view="subscribers" class="nav-btn flex flex-col items-center justify-center gap-0.5 py-1.5 px-2 rounded-xl text-xs font-medium text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:text-slate-100 hover:bg-slate-100 transition">
+        <i data-lucide="award" class="w-5 h-5"></i>
+        <span>Abonnés</span>
+      </button>
+      <button type="button" data-view="expenses" class="nav-btn flex flex-col items-center justify-center gap-0.5 py-1.5 px-2 rounded-xl text-xs font-medium text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:text-slate-100 hover:bg-slate-100 transition">
+        <i data-lucide="wallet" class="w-5 h-5"></i>
+        <span>Dépenses</span>
+      </button>
+      <button type="button" data-view="stats" class="nav-btn flex flex-col items-center justify-center gap-0.5 py-1.5 px-2 rounded-xl text-xs font-medium text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:text-slate-100 hover:bg-slate-100 transition">
+        <i data-lucide="bar-chart-2" class="w-5 h-5"></i>
+        <span>Statistiques</span>
+      </button>
+    </div>
+  </nav>
+
+  <!-- Modal: Exit / Payment Confirmation (with Automatic Extra Nights Calculation) -->
+  <div id="modal-checkout" class="hidden fixed inset-0 z-40 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-white dark:bg-slate-900 dark:border dark:border-slate-800 rounded-2xl shadow-xl max-w-md w-full p-5 space-y-4">
+      <div class="flex items-center justify-between">
+        <h3 class="font-bold text-base text-slate-900 dark:text-slate-100">Sortie du matin &amp; Encaissement</h3>
+        <button type="button" id="btn-close-checkout" class="p-1 rounded-lg text-slate-400 hover:bg-slate-100 hover:text-slate-700 dark:text-slate-300">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+      <div id="checkout-summary" class="bg-slate-50 dark:bg-slate-800 rounded-xl p-3 text-sm text-slate-700 dark:text-slate-300 dark:text-slate-200 border border-slate-200 dark:border-slate-700"></div>
+
+      <div id="checkout-departure-group" class="grid grid-cols-2 gap-3">
+        <div>
+          <label for="checkout-exit-date" class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">Date de départ</label>
+          <input type="date" id="checkout-exit-date"
+            class="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 text-base sm:text-sm focus:outline-none focus:ring-2 focus:ring-teal-500" />
+        </div>
+        <div>
+          <label for="checkout-exit-time" class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">Heure de sortie</label>
+          <input type="time" id="checkout-exit-time"
+            class="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 text-base sm:text-sm focus:outline-none focus:ring-2 focus:ring-teal-500" />
+        </div>
+      </div>
+
+      <div id="checkout-nights-group" class="grid grid-cols-2 gap-3 items-end">
+        <div>
+          <label for="checkout-nights" class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">Nombre de nuits</label>
+          <input type="number" id="checkout-nights" min="1" value="1"
+            class="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 text-base sm:text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-teal-500" />
+        </div>
+        <div class="bg-teal-50 border border-teal-200 rounded-xl px-3 py-2">
+          <span class="block text-[11px] text-teal-700 font-medium">Total calculé</span>
+          <span id="checkout-total-display" class="text-sm font-bold text-teal-900">500 F CFA</span>
+        </div>
+      </div>
+
+      <div id="checkout-payment-group">
+        <label for="checkout-payment-method" class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">Mode de règlement</label>
+        <select id="checkout-payment-method" class="w-full px-3 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 text-base sm:text-sm bg-white dark:bg-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-teal-500">
+          <option value="Espèces">Espèces</option>
+          <option value="Wave">Wave</option>
+          <option value="Orange Money">Orange Money</option>
+          <option value="MTN MoMo">MTN MoMo</option>
+          <option value="Moov Money">Moov Money</option>
+        </select>
+      </div>
+      <div class="flex items-center justify-end gap-2 pt-2">
+        <button type="button" id="btn-cancel-checkout" class="px-4 py-2 rounded-xl text-sm font-medium text-slate-600 dark:text-slate-400 hover:bg-slate-100">Annuler</button>
+        <button type="button" id="btn-confirm-checkout" class="px-4 py-2 rounded-xl text-sm font-semibold bg-teal-600 hover:bg-teal-700 text-white">Valider la sortie</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: WhatsApp / Ticket Receipt -->
+  <div id="modal-receipt" class="hidden fixed inset-0 z-40 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-white dark:bg-slate-900 dark:border dark:border-slate-800 rounded-2xl shadow-xl max-w-md w-full p-5 space-y-4">
+      <div class="flex items-center justify-between">
+        <h3 class="font-bold text-base text-slate-900 dark:text-slate-100">Ticket &amp; Reçu WhatsApp</h3>
+        <button type="button" id="btn-close-receipt" class="p-1 rounded-lg text-slate-400 hover:bg-slate-100 hover:text-slate-700 dark:text-slate-300">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+
+      <pre id="receipt-preview" class="bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl p-3.5 text-xs text-slate-800 dark:text-slate-200 dark:text-slate-100 whitespace-pre-wrap font-sans leading-relaxed"></pre>
+
+      <div class="grid grid-cols-2 gap-2.5">
+        <button type="button" id="btn-copy-receipt" class="px-3 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 hover:bg-slate-50 text-xs font-semibold text-slate-700 dark:text-slate-300 flex items-center justify-center gap-1.5">
+          <i data-lucide="copy" class="w-4 h-4"></i>
+          Copier le reçu
+        </button>
+        <a id="btn-whatsapp-link" href="#" target="_blank" rel="noopener noreferrer" class="px-3 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold flex items-center justify-center gap-1.5">
+          <i data-lucide="message-circle" class="w-4 h-4"></i>
+          Envoyer WhatsApp
+        </a>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Settings & Export -->
+  <div id="modal-settings" class="hidden fixed inset-0 z-40 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-white dark:bg-slate-900 dark:border dark:border-slate-800 rounded-2xl shadow-xl max-w-md w-full p-5 space-y-4">
+      <div class="flex items-center justify-between">
+        <h3 class="font-bold text-base text-slate-900 dark:text-slate-100">Paramètres &amp; Sauvegarde</h3>
+        <button type="button" id="btn-close-settings" class="p-1 rounded-lg text-slate-400 hover:bg-slate-100 hover:text-slate-700 dark:text-slate-300">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+
+      <form id="settings-form" class="space-y-3">
+        <div>
+          <label for="setting-name" class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">Nom du parking</label>
+          <input type="text" id="setting-name" required class="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 text-base sm:text-sm focus:outline-none focus:ring-2 focus:ring-teal-500" />
+        </div>
+        <div>
+          <label for="setting-rate" class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">Tarif par défaut (F CFA / nuit)</label>
+          <input type="number" id="setting-rate" min="0" step="50" required class="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 text-base sm:text-sm focus:outline-none focus:ring-2 focus:ring-teal-500" />
+        </div>
+        <button type="submit" class="w-full py-2 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-sm font-semibold transition">
+          Enregistrer les paramètres
+        </button>
+      </form>
+
+      <div class="border-t border-slate-200 pt-4 space-y-2.5">
+        <p class="text-xs font-semibold text-slate-700 dark:text-slate-300">Exporter ou sauvegarder vos données</p>
+        <div class="grid grid-cols-2 gap-2">
+          <button type="button" id="btn-export-csv" class="px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 hover:bg-slate-50 text-xs font-semibold text-slate-700 dark:text-slate-300 flex items-center justify-center gap-1.5">
+            <i data-lucide="file-spreadsheet" class="w-4 h-4 text-emerald-600"></i>
+            Export CSV (Excel)
+          </button>
+          <button type="button" id="btn-export-json" class="px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 hover:bg-slate-50 text-xs font-semibold text-slate-700 dark:text-slate-300 flex items-center justify-center gap-1.5">
+            <i data-lucide="download" class="w-4 h-4 text-blue-600"></i>
+            Sauvegarde JSON
+          </button>
+        </div>
+        <div>
+          <label for="input-import-json" class="w-full px-3 py-2 rounded-xl border border-dashed border-slate-300 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 hover:bg-slate-50 text-xs font-medium text-slate-600 dark:text-slate-400 flex items-center justify-center gap-1.5 cursor-pointer">
+            <i data-lucide="upload" class="w-4 h-4 text-slate-500 dark:text-slate-400"></i>
+            Importer une sauvegarde JSON
+          </label>
+          <input type="file" id="input-import-json" accept=".json" class="hidden" />
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      const STORAGE_KEY = 'tricycle_park_data_v2';
+      const SETTINGS_KEY = 'tricycle_park_settings_v1';
+
+      let state = {
+        entries: [],
+        subscribers: [],
+        expenses: [],
+        ticketSeq: 1,
+        isDemo: false,
+        settings: {
+          parkingName: 'Tracker Parking',
+          defaultRate: 500
+        },
+        currentView: 'dashboard', // 'dashboard' | 'subscribers' | 'expenses' | 'stats'
+        filter: 'all',
+        search: '',
+        statsPeriod: 'month', // 'day' | 'week' | 'month' | 'year'
+        periodOffset: 0,
+        checkoutEntryId: null,
+        confirmDeleteId: null,
+        confirmDeleteSubId: null,
+        confirmDeleteExpId: null,
+        currentReceiptText: ''
+      };
+
+      let activityChart = null;
+      let paymentChart = null;
+
+      function loadFromStorage(key, fallback) {
+        try {
+          const raw = localStorage.getItem(key);
+          return raw ? JSON.parse(raw) : fallback;
+        } catch (e) {
+          return fallback;
+        }
+      }
+
+      function saveToStorage(key, value) {
+        try {
+          localStorage.setItem(key, JSON.stringify(value));
+        } catch (e) {}
+      }
+
+      function formatMoney(amount) {
+        return new Intl.NumberFormat('fr-FR').format(Number(amount) || 0) + ' F CFA';
+      }
+
+      function toDateStr(dateObj) {
+        const y = dateObj.getFullYear();
+        const m = String(dateObj.getMonth() + 1).padStart(2, '0');
+        const d = String(dateObj.getDate()).padStart(2, '0');
+        return `${y}-${m}-${d}`;
+      }
+
+      function addDaysStr(dateStr, days) {
+        const parts = dateStr.split('-').map(Number);
+        const d = new Date(parts[0], parts[1] - 1, parts[2]);
+        d.setDate(d.getDate() + days);
+        return toDateStr(d);
+      }
+
+      function diffDays(startStr, endStr) {
+        const [y1, m1, d1] = startStr.split('-').map(Number);
+        const [y2, m2, d2] = endStr.split('-').map(Number);
+        const t1 = Date.UTC(y1, m1 - 1, d1);
+        const t2 = Date.UTC(y2, m2 - 1, d2);
+        return Math.round((t2 - t1) / 86400000);
+      }
+
+      function formatTicket(num) {
+        return 'T-' + String(num).padStart(3, '0');
+      }
+
+      function escapeHtml(str) {
+        return String(str || '')
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;');
+      }
+
+      function showToast(message, type = 'success') {
+        const container = document.getElementById('toast-container');
+        const el = document.createElement('div');
+        const colors = type === 'error'
+          ? 'bg-rose-600 text-white'
+          : type === 'info'
+          ? 'bg-slate-800 text-white'
+          : 'bg-teal-700 text-white';
+        el.className = `${colors} px-4 py-2.5 rounded-xl shadow-lg text-xs sm:text-sm font-medium pointer-events-auto transition-all`;
+        el.textContent = message;
+        container.appendChild(el);
+        setTimeout(() => {
+          el.classList.add('opacity-0');
+          setTimeout(() => el.remove(), 300);
+        }, 2800);
+      }
+
+      function buildDemoData() {
+        const now = new Date();
+        const todayStr = toDateStr(now);
+        const plates = ['TRI-01', 'TRI-04', 'TRI-07', 'TRI-12', '1452 AB 01', '8821 CI 01', 'TRI-19', '3309 XY 01'];
+        const drivers = ['Moussa Koné', 'Ibrahim Traoré', 'Koffi Yao', 'Seydou Bamba', 'Awa Diallo', 'Jean-Luc Kouassi', 'Adama Coulibaly', 'Oumar Sanogo'];
+        const methods = ['Espèces', 'Wave', 'Orange Money', 'MTN MoMo', 'Moov Money'];
+        const entries = [];
+        let seq = 1;
+
+        for (let daysAgo = 0; daysAgo <= 18; daysAgo++) {
+          const d = new Date(now);
+          d.setDate(now.getDate() - daysAgo);
+          const count = daysAgo === 0 ? 4 : (daysAgo % 3 === 0 ? 5 : 3);
+          for (let i = 0; i < count; i++) {
+            const idx = (daysAgo + i) % plates.length;
+            const isToday = daysAgo === 0;
+            const isParked = isToday && i < 3;
+            const payment = (isToday && i === 0) ? 'Impayé' : methods[(daysAgo + i) % methods.length];
+            const entryDateStr = (isToday && i === 1) ? addDaysStr(todayStr, -2) : toDateStr(d);
+            entries.push({
+              id: 'demo-' + seq,
+              ticketNumber: formatTicket(seq),
+              plate: plates[idx],
+              driver: drivers[idx],
+              phone: '07081234' + String(10 + idx),
+              entryDate: entryDateStr,
+              entryTime: `${18 + (i % 4)}:${i % 2 === 0 ? '15' : '40'}`,
+              exitDate: isParked ? null : addDaysStr(toDateStr(d), 1),
+              exitTime: isParked ? null : `06:${15 + (i * 10) % 40}`,
+              unitRate: 500,
+              nights: 1,
+              amount: 500,
+              paymentMethod: payment,
+              paid: payment !== 'Impayé',
+              status: isParked ? 'parked' : 'exited'
+            });
+            seq++;
+          }
+        }
+
+        const subscribers = [
+          {
+            id: 'sub-1',
+            plate: 'TRI-04',
+            driver: 'Ibrahim Traoré',
+            phone: '0708123411',
+            plan: 'month',
+            amount: 12000,
+            startDate: addDaysStr(todayStr, -5),
+            endDate: addDaysStr(todayStr, 25)
+          },
+          {
+            id: 'sub-2',
+            plate: 'TRI-07',
+            driver: 'Koffi Yao',
+            phone: '0708123412',
+            plan: 'week',
+            amount: 3000,
+            startDate: addDaysStr(todayStr, -2),
+            endDate: addDaysStr(todayStr, 5)
+          }
+        ];
+
+        const expenses = [
+          { id: 'exp-1', label: 'Gardiennage nuit', category: 'Gardiennage', amount: 15000, date: addDaysStr(todayStr, -3) },
+          { id: 'exp-2', label: 'Éclairage & projecteur', category: 'Électricité / Eau', amount: 4500, date: addDaysStr(todayStr, -1) }
+        ];
+
+        return { entries, subscribers, expenses, ticketSeq: seq };
+      }
+
+      function initData() {
+        const savedSettings = loadFromStorage(SETTINGS_KEY, null);
+        if (savedSettings) {
+          state.settings = { ...state.settings, ...savedSettings };
+        }
+        const savedData = loadFromStorage(STORAGE_KEY, null);
+        if (savedData && Array.isArray(savedData.entries)) {
+          state.entries = savedData.entries;
+          state.subscribers = Array.isArray(savedData.subscribers) ? savedData.subscribers : [];
+          state.expenses = Array.isArray(savedData.expenses) ? savedData.expenses : [];
+          state.ticketSeq = savedData.ticketSeq || (state.entries.length + 1);
+          state.isDemo = Boolean(savedData.isDemo);
+        } else {
+          const demo = buildDemoData();
+          state.entries = demo.entries;
+          state.subscribers = demo.subscribers;
+          state.expenses = demo.expenses;
+          state.ticketSeq = demo.ticketSeq;
+          state.isDemo = true;
+          saveAllData();
+        }
+      }
+
+      function saveAllData() {
+        saveToStorage(STORAGE_KEY, {
+          entries: state.entries,
+          subscribers: state.subscribers,
+          expenses: state.expenses,
+          ticketSeq: state.ticketSeq,
+          isDemo: state.isDemo
+        });
+      }
+
+      function getActiveSubscriber(plate, dateStr) {
+        const p = (plate || '').trim().toUpperCase();
+        const ref = dateStr || toDateStr(new Date());
+        return state.subscribers.find(s => s.plate.toUpperCase() === p && s.startDate <= ref && s.endDate >= ref) || null;
+      }
+
+      // Date range helpers
+      function getStartOfWeek(date) {
+        const d = new Date(date.getFullYear(), date.getMonth(), date.getDate());
+        const day = d.getDay();
+        const diff = day === 0 ? -6 : 1 - day;
+        d.setDate(d.getDate() + diff);
+        return d;
+      }
+
+      function isSameDay(dateStr, refDate) {
+        return dateStr === toDateStr(refDate);
+      }
+
+      function isInWeek(dateStr, refDate) {
+        const start = getStartOfWeek(refDate);
+        const end = new Date(start);
+        end.setDate(start.getDate() + 6);
+        return dateStr >= toDateStr(start) && dateStr <= toDateStr(end);
+      }
+
+      function isInMonth(dateStr, refDate) {
+        const prefix = `${refDate.getFullYear()}-${String(refDate.getMonth() + 1).padStart(2, '0')}`;
+        return dateStr.startsWith(prefix);
+      }
+
+      function isInYear(dateStr, refDate) {
+        return dateStr.startsWith(String(refDate.getFullYear()));
+      }
+
+      function renderKPIs() {
+        const now = new Date();
+        const todayEntries = state.entries.filter(e => isSameDay(e.entryDate, now));
+        const parkedNow = state.entries.filter(e => e.status === 'parked').length;
+        const weekEntries = state.entries.filter(e => isInWeek(e.entryDate, now));
+        const monthEntries = state.entries.filter(e => isInMonth(e.entryDate, now));
+        const yearEntries = state.entries.filter(e => isInYear(e.entryDate, now));
+
+        const sumPaid = arr => arr.filter(e => e.paid).reduce((acc, e) => acc + (Number(e.amount) || 0), 0);
+        const sumSubs = pred => state.subscribers.filter(s => pred(s.startDate, now)).reduce((acc, s) => acc + (Number(s.amount) || 0), 0);
+
+        document.getElementById('kpi-today-count').textContent = todayEntries.length;
+        document.getElementById('kpi-today-sub').textContent = `${parkedNow} garé${parkedNow > 1 ? 's' : ''} actuellement`;
+        document.getElementById('kpi-week-count').textContent = weekEntries.length;
+        document.getElementById('kpi-week-rev').textContent = formatMoney(sumPaid(weekEntries) + sumSubs(isInWeek));
+        document.getElementById('kpi-month-count').textContent = monthEntries.length;
+        document.getElementById('kpi-month-rev').textContent = formatMoney(sumPaid(monthEntries) + sumSubs(isInMonth));
+        document.getElementById('kpi-year-count').textContent = yearEntries.length;
+        document.getElementById('kpi-year-rev').textContent = formatMoney(sumPaid(yearEntries) + sumSubs(isInYear));
+      }
+
+      function renderQuickRegulars() {
+        const select = document.getElementById('quick-regular-select');
+        const map = new Map();
+        const todayStr = toDateStr(new Date());
+
+        state.subscribers.forEach(s => {
+          const active = s.startDate <= todayStr && s.endDate >= todayStr;
+          map.set(s.plate.toUpperCase(), {
+            plate: s.plate.toUpperCase(),
+            driver: s.driver,
+            phone: s.phone,
+            isSub: active
+          });
+        });
+
+        state.entries.forEach(e => {
+          const p = (e.plate || '').toUpperCase();
+          if (p && !map.has(p)) {
+            map.set(p, { plate: p, driver: e.driver || '', phone: e.phone || '', isSub: false });
+          }
+        });
+
+        const options = ['<option value="">-- Choisir un client habituel --</option>'];
+        Array.from(map.values()).slice(0, 25).forEach(item => {
+          const label = `${item.plate}${item.driver ? ' — ' + item.driver : ''}${item.isSub ? ' (Abonné actif)' : ''}`;
+          options.push(`<option value="${escapeHtml(item.plate)}" data-driver="${escapeHtml(item.driver)}" data-phone="${escapeHtml(item.phone)}" data-sub="${item.isSub ? '1' : '0'}">${escapeHtml(label)}</option>`);
+        });
+        select.innerHTML = options.join('');
+      }
+
+      function renderEntriesList() {
+        const container = document.getElementById('entries-list');
+        const q = state.search.trim().toLowerCase();
+        const todayStr = toDateStr(new Date());
+
+        const filtered = state.entries
+          .filter(entry => {
+            if (state.filter === 'parked' && entry.status !== 'parked') return false;
+            if (state.filter === 'exited' && entry.status !== 'exited') return false;
+            if (state.filter === 'unpaid' && entry.paid) return false;
+            if (q) {
+              const hay = `${entry.ticketNumber || ''} ${entry.plate} ${entry.driver} ${entry.phone} ${entry.entryDate}`.toLowerCase();
+              if (!hay.includes(q)) return false;
+            }
+            return true;
+          })
+          .sort((a, b) => {
+            if (a.status !== b.status) return a.status === 'parked' ? -1 : 1;
+            return `${b.entryDate} ${b.entryTime}`.localeCompare(`${a.entryDate} ${a.entryTime}`);
+          });
+
+        if (filtered.length === 0) {
+          container.innerHTML = `
+            <div class="text-center py-10 px-4 border border-dashed border-slate-200 rounded-2xl">
+              <p class="text-sm font-medium text-slate-600 dark:text-slate-400">Aucun engin trouvé pour ce filtre.</p>
+              <p class="text-xs text-slate-400 mt-1">Enregistrez une nouvelle entrée à gauche ou changez le filtre.</p>
+            </div>
+          `;
+          return;
+        }
+
+        container.innerHTML = filtered.slice(0, 80).map(entry => {
+          const isParked = entry.status === 'parked';
+          const elapsedDays = isParked ? Math.max(1, diffDays(entry.entryDate, todayStr)) : (entry.nights || 1);
+          const extraNightsBadge = isParked && elapsedDays > 1
+            ? `<span class="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-purple-100 text-purple-800">${elapsedDays} nuits</span>`
+            : '';
+
+          const statusBadge = isParked
+            ? '<span class="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-amber-100 text-amber-800">Garé (Nuit)</span>'
+            : '<span class="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-slate-100 text-slate-700 dark:text-slate-300">Départ ' + (entry.exitTime ? 'à ' + entry.exitTime : '') + '</span>';
+
+          const payBadge = entry.paid
+            ? `<span class="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-100 text-emerald-800">${escapeHtml(entry.paymentMethod)}</span>`
+            : '<span class="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-rose-100 text-rose-700">Impayé</span>';
+
+          const deleteAction = state.confirmDeleteId === entry.id
+            ? `<button type="button" data-action="confirm-delete" data-id="${entry.id}" class="px-2.5 py-1.5 rounded-lg bg-rose-600 text-white text-xs font-semibold hover:bg-rose-700">Confirmer</button>
+               <button type="button" data-action="cancel-delete" class="px-2 py-1.5 rounded-lg bg-slate-100 text-slate-600 dark:text-slate-400 text-xs font-medium">Annuler</button>`
+            : `<button type="button" data-action="ask-delete" data-id="${entry.id}" class="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition" title="Supprimer">
+                 <i data-lucide="trash-2" class="w-4 h-4"></i>
+               </button>`;
+
+          return `
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-3.5 rounded-xl border ${isParked ? 'border-teal-200 dark:border-teal-800/70 bg-teal-50/30 dark:bg-teal-950/30' : 'border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900'}">
+              <div class="min-w-0 space-y-1">
+                <div class="flex flex-wrap items-center gap-1.5">
+                  <span class="px-1.5 py-0.5 rounded bg-slate-800 text-white text-[10px] font-mono font-semibold">#${escapeHtml(entry.ticketNumber || 'T-000')}</span>
+                  <span class="font-bold text-sm text-slate-900 dark:text-slate-100 tracking-wide">${escapeHtml(entry.plate)}</span>
+                  ${statusBadge}
+                  ${extraNightsBadge}
+                  ${payBadge}
+                </div>
+                <div class="text-xs text-slate-500 dark:text-slate-400 flex flex-wrap items-center gap-x-3 gap-y-0.5">
+                  <span>${escapeHtml(entry.driver || 'Client sans nom')}${entry.phone ? ' • ' + escapeHtml(entry.phone) : ''}</span>
+                  <span>Entrée : ${entry.entryDate} à ${entry.entryTime}</span>
+                  ${!isParked && (entry.exitDate || entry.exitTime) ? `<span class="text-teal-700 font-medium">Départ : ${entry.exitDate || entry.entryDate} à ${entry.exitTime || '--:--'}</span>` : ''}
+                  <span class="font-semibold text-slate-700 dark:text-slate-300">${entry.paymentMethod === 'Abonnement' ? 'Forfait abonné' : formatMoney(entry.amount)}</span>
+                </div>
+              </div>
+
+              <div class="flex items-center gap-1.5 shrink-0">
+                <button type="button" data-action="receipt" data-id="${entry.id}" class="p-1.5 rounded-lg border border-slate-200 text-emerald-700 hover:bg-emerald-50 transition" title="Reçu WhatsApp / Ticket">
+                  <i data-lucide="message-circle" class="w-4 h-4"></i>
+                </button>
+                ${isParked
+                  ? `<button type="button" data-action="checkout" data-id="${entry.id}" class="px-3 py-1.5 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-xs font-semibold transition">
+                       Marquer départ
+                     </button>`
+                  : (!entry.paid
+                    ? `<button type="button" data-action="checkout" data-id="${entry.id}" class="px-3 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold transition">
+                         Encaisser
+                       </button>`
+                    : '')
+                }
+                ${deleteAction}
+              </div>
+            </div>
+          `;
+        }).join('');
+
+        if (window.lucide) window.lucide.createIcons();
+      }
+
+      function renderSubscribers() {
+        const container = document.getElementById('subscribers-list');
+        const todayStr = toDateStr(new Date());
+        const activeCount = state.subscribers.filter(s => s.startDate <= todayStr && s.endDate >= todayStr).length;
+        document.getElementById('sub-active-badge').textContent = `${activeCount} actif${activeCount > 1 ? 's' : ''}`;
+
+        if (state.subscribers.length === 0) {
+          container.innerHTML = '<div class="text-center py-8 text-sm text-slate-500 dark:text-slate-400 border border-dashed border-slate-200 rounded-xl">Aucun abonnement enregistré.</div>';
+          return;
+        }
+
+        container.innerHTML = state.subscribers.map(sub => {
+          const isActive = sub.startDate <= todayStr && sub.endDate >= todayStr;
+          const badge = isActive
+            ? '<span class="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-100 text-emerald-800">Actif</span>'
+            : '<span class="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-slate-100 text-slate-600 dark:text-slate-400">Expiré</span>';
+
+          const delBtn = state.confirmDeleteSubId === sub.id
+            ? `<button type="button" data-sub-action="confirm-delete" data-id="${sub.id}" class="px-2.5 py-1 rounded-lg bg-rose-600 text-white text-xs font-semibold">Confirmer</button>
+               <button type="button" data-sub-action="cancel-delete" class="px-2 py-1 rounded-lg bg-slate-100 text-slate-600 dark:text-slate-400 text-xs">Annuler</button>`
+            : `<button type="button" data-sub-action="ask-delete" data-id="${sub.id}" class="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50" title="Supprimer">
+                 <i data-lucide="trash-2" class="w-4 h-4"></i>
+               </button>`;
+
+          return `
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 p-3.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900">
+              <div>
+                <div class="flex items-center gap-2">
+                  <span class="font-bold text-sm text-slate-900 dark:text-slate-100">${escapeHtml(sub.plate)}</span>
+                  ${badge}
+                  <span class="text-xs font-medium text-indigo-700">${sub.plan === 'month' ? 'Mensuel' : 'Hebdo'} (${formatMoney(sub.amount)})</span>
+                </div>
+                <p class="text-xs text-slate-500 dark:text-slate-400 mt-1">${escapeHtml(sub.driver)}${sub.phone ? ' • ' + escapeHtml(sub.phone) : ''} • Du ${sub.startDate} au ${sub.endDate}</p>
+              </div>
+              <div class="flex items-center gap-2">${delBtn}</div>
+            </div>
+          `;
+        }).join('');
+        if (window.lucide) window.lucide.createIcons();
+      }
+
+      function renderExpenses() {
+        const now = new Date();
+        const monthEntriesRev = state.entries.filter(e => e.paid && isInMonth(e.entryDate, now)).reduce((a, e) => a + (Number(e.amount) || 0), 0);
+        const monthSubsRev = state.subscribers.filter(s => isInMonth(s.startDate, now)).reduce((a, s) => a + (Number(s.amount) || 0), 0);
+        const totalRev = monthEntriesRev + monthSubsRev;
+        const totalSpent = state.expenses.filter(ex => isInMonth(ex.date, now)).reduce((a, ex) => a + (Number(ex.amount) || 0), 0);
+        const net = totalRev - totalSpent;
+
+        document.getElementById('exp-month-rev').textContent = formatMoney(totalRev);
+        document.getElementById('exp-month-spent').textContent = formatMoney(totalSpent);
+        document.getElementById('exp-month-net').textContent = formatMoney(net);
+
+        const container = document.getElementById('expenses-list');
+        if (state.expenses.length === 0) {
+          container.innerHTML = '<div class="text-center py-8 text-sm text-slate-500 dark:text-slate-400 border border-dashed border-slate-200 rounded-xl">Aucune dépense enregistrée.</div>';
+          return;
+        }
+
+        const sorted = [...state.expenses].sort((a, b) => b.date.localeCompare(a.date));
+        container.innerHTML = sorted.map(ex => {
+          const delBtn = state.confirmDeleteExpId === ex.id
+            ? `<button type="button" data-exp-action="confirm-delete" data-id="${ex.id}" class="px-2.5 py-1 rounded-lg bg-rose-600 text-white text-xs font-semibold">Confirmer</button>
+               <button type="button" data-exp-action="cancel-delete" class="px-2 py-1 rounded-lg bg-slate-100 text-slate-600 dark:text-slate-400 text-xs">Annuler</button>`
+            : `<button type="button" data-exp-action="ask-delete" data-id="${ex.id}" class="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50" title="Supprimer">
+                 <i data-lucide="trash-2" class="w-4 h-4"></i>
+               </button>`;
+
+          return `
+            <div class="flex items-center justify-between gap-3 p-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900">
+              <div>
+                <div class="flex items-center gap-2">
+                  <span class="font-semibold text-sm text-slate-900 dark:text-slate-100">${escapeHtml(ex.label)}</span>
+                  <span class="px-2 py-0.5 rounded-full text-[11px] bg-slate-100 text-slate-600 dark:text-slate-400 font-medium">${escapeHtml(ex.category)}</span>
+                </div>
+                <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">${ex.date}</p>
+              </div>
+              <div class="flex items-center gap-2">
+                <span class="font-bold text-sm text-rose-700">- ${formatMoney(ex.amount)}</span>
+                ${delBtn}
+              </div>
+            </div>
+          `;
+        }).join('');
+        if (window.lucide) window.lucide.createIcons();
+      }
+
+      function getReferenceDateForPeriod() {
+        const base = new Date();
+        if (state.statsPeriod === 'day') base.setDate(base.getDate() + state.periodOffset);
+        else if (state.statsPeriod === 'week') base.setDate(base.getDate() + state.periodOffset * 7);
+        else if (state.statsPeriod === 'month') base.setMonth(base.getMonth() + state.periodOffset);
+        else if (state.statsPeriod === 'year') base.setFullYear(base.getFullYear() + state.periodOffset);
+        return base;
+      }
+
+      function renderStats() {
+        const ref = getReferenceDateForPeriod();
+        const periodLabelEl = document.getElementById('period-label');
+        let matched = [];
+        let matchedSubs = [];
+        let matchedExpenses = [];
+        let labels = [];
+        let counts = [];
+        let chartTitle = 'Volume de tricycles';
+
+        const monthNames = ['Jan', 'Fév', 'Mar', 'Avr', 'Mai', 'Juin', 'Juil', 'Août', 'Sep', 'Oct', 'Nov', 'Déc'];
+        const fullMonthNames = ['Janvier', 'Février', 'Mars', 'Avril', 'Mai', 'Juin', 'Juillet', 'Août', 'Septembre', 'Octobre', 'Novembre', 'Décembre'];
+
+        if (state.statsPeriod === 'day') {
+          const dStr = toDateStr(ref);
+          periodLabelEl.textContent = ref.toLocaleDateString('fr-FR', { weekday: 'short', day: 'numeric', month: 'short' });
+          matched = state.entries.filter(e => e.entryDate === dStr);
+          matchedSubs = state.subscribers.filter(s => s.startDate === dStr);
+          matchedExpenses = state.expenses.filter(ex => ex.date === dStr);
+          chartTitle = 'Entrées par tranche horaire';
+          labels = ['16h-18h', '18h-20h', '20h-22h', '22h-00h', 'Autres'];
+          counts = [0, 0, 0, 0, 0];
+          matched.forEach(e => {
+            const h = parseInt((e.entryTime || '19:00').split(':')[0], 10);
+            if (h >= 16 && h < 18) counts[0]++;
+            else if (h >= 18 && h < 20) counts[1]++;
+            else if (h >= 20 && h < 22) counts[2]++;
+            else if (h >= 22 && h <= 23) counts[3]++;
+            else counts[4]++;
+          });
+        } else if (state.statsPeriod === 'week') {
+          const start = getStartOfWeek(ref);
+          const end = new Date(start);
+          end.setDate(start.getDate() + 6);
+          periodLabelEl.textContent = `${start.getDate()}/${start.getMonth() + 1} - ${end.getDate()}/${end.getMonth() + 1}`;
+          matched = state.entries.filter(e => isInWeek(e.entryDate, ref));
+          matchedSubs = state.subscribers.filter(s => isInWeek(s.startDate, ref));
+          matchedExpenses = state.expenses.filter(ex => isInWeek(ex.date, ref));
+          chartTitle = 'Tricycles gérés par jour de la semaine';
+          const dayNames = ['Lun', 'Mar', 'Mer', 'Jeu', 'Ven', 'Sam', 'Dim'];
+          for (let i = 0; i < 7; i++) {
+            const cur = new Date(start);
+            cur.setDate(start.getDate() + i);
+            const curStr = toDateStr(cur);
+            labels.push(`${dayNames[i]} ${cur.getDate()}`);
+            counts.push(matched.filter(e => e.entryDate === curStr).length);
+          }
+        } else if (state.statsPeriod === 'month') {
+          periodLabelEl.textContent = `${fullMonthNames[ref.getMonth()]} ${ref.getFullYear()}`;
+          matched = state.entries.filter(e => isInMonth(e.entryDate, ref));
+          matchedSubs = state.subscribers.filter(s => isInMonth(s.startDate, ref));
+          matchedExpenses = state.expenses.filter(ex => isInMonth(ex.date, ref));
+          chartTitle = 'Tricycles gérés par jour du mois';
+          const daysInMonth = new Date(ref.getFullYear(), ref.getMonth() + 1, 0).getDate();
+          const prefix = `${ref.getFullYear()}-${String(ref.getMonth() + 1).padStart(2, '0')}-`;
+          for (let d = 1; d <= daysInMonth; d++) {
+            const dStr = prefix + String(d).padStart(2, '0');
+            labels.push(String(d));
+            counts.push(matched.filter(e => e.entryDate === dStr).length);
+          }
+        } else {
+          periodLabelEl.textContent = `Année ${ref.getFullYear()}`;
+          matched = state.entries.filter(e => isInYear(e.entryDate, ref));
+          matchedSubs = state.subscribers.filter(s => isInYear(s.startDate, ref));
+          matchedExpenses = state.expenses.filter(ex => isInYear(ex.date, ref));
+          chartTitle = 'Tricycles gérés par mois';
+          for (let m = 0; m < 12; m++) {
+            const prefix = `${ref.getFullYear()}-${String(m + 1).padStart(2, '0')}`;
+            labels.push(monthNames[m]);
+            counts.push(matched.filter(e => e.entryDate.startsWith(prefix)).length);
+          }
+        }
+
+        const paidEntriesAmount = matched.filter(e => e.paid).reduce((acc, e) => acc + (Number(e.amount) || 0), 0);
+        const subsAmount = matchedSubs.reduce((acc, s) => acc + (Number(s.amount) || 0), 0);
+        const totalPaid = paidEntriesAmount + subsAmount;
+        const unpaidAmount = matched.filter(e => !e.paid).reduce((acc, e) => acc + (Number(e.amount) || 0), 0);
+        const spentAmount = matchedExpenses.reduce((acc, ex) => acc + (Number(ex.amount) || 0), 0);
+
+        document.getElementById('stat-total-count').textContent = matched.length;
+        document.getElementById('stat-paid-amount').textContent = formatMoney(totalPaid);
+        document.getElementById('stat-unpaid-amount').textContent = `${formatMoney(unpaidAmount)} / -${formatMoney(spentAmount)}`;
+        document.getElementById('stat-net-amount').textContent = formatMoney(totalPaid - spentAmount);
+        document.getElementById('chart-activity-title').textContent = chartTitle;
+
+        document.querySelectorAll('.period-btn').forEach(btn => {
+          const active = btn.dataset.period === state.statsPeriod;
+          btn.className = `period-btn px-3 py-1.5 rounded-lg text-xs font-semibold transition ${active ? 'bg-white text-teal-700 shadow-xs' : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:text-slate-100'}`;
+        });
+
+        const actCtx = document.getElementById('activity-chart').getContext('2d');
+        if (activityChart) activityChart.destroy();
+        activityChart = new Chart(actCtx, {
+          type: 'bar',
+          data: {
+            labels,
+            datasets: [{
+              label: 'Engins gérés',
+              data: counts,
+              backgroundColor: '#0d9488',
+              borderRadius: 6
+            }]
+          },
+          options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: { legend: { display: false } },
+            scales: {
+              y: {
+                beginAtZero: true,
+                ticks: { stepSize: 1, precision: 0, color: isDarkMode() ? '#94a3b8' : '#475569' },
+                grid: { color: isDarkMode() ? 'rgba(148,163,184,0.15)' : 'rgba(15,23,42,0.08)' }
+              },
+              x: {
+                ticks: { color: isDarkMode() ? '#94a3b8' : '#475569' },
+                grid: { display: false }
+              }
+            }
+          }
+        });
+
+        const methodCounts = {};
+        matched.forEach(e => {
+          const key = e.paid ? (e.paymentMethod || 'Espèces') : 'Impayé';
+          methodCounts[key] = (methodCounts[key] || 0) + 1;
+        });
+        const payLabels = Object.keys(methodCounts);
+        const payData = Object.values(methodCounts);
+        const payCtx = document.getElementById('payment-chart').getContext('2d');
+        if (paymentChart) paymentChart.destroy();
+        paymentChart = new Chart(payCtx, {
+          type: 'doughnut',
+          data: {
+            labels: payLabels.length ? payLabels : ['Aucune donnée'],
+            datasets: [{
+              data: payData.length ? payData : [1],
+              backgroundColor: payLabels.length
+                ? ['#0d9488', '#3b82f6', '#f97316', '#eab308', '#8b5cf6', '#6366f1', '#f43f5e']
+                : ['#e2e8f0'],
+              borderWidth: 0
+            }]
+          },
+          options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: {
+              legend: { position: 'bottom', labels: { boxWidth: 12, font: { size: 11 }, color: isDarkMode() ? '#cbd5e1' : '#334155' } }
+            }
+          }
+        });
+      }
+
+      function renderAll() {
+        document.getElementById('header-parking-name').textContent = state.settings.parkingName;
+        document.getElementById('demo-banner').classList.toggle('hidden', !state.isDemo);
+
+        document.getElementById('view-dashboard').classList.toggle('hidden', state.currentView !== 'dashboard');
+        document.getElementById('view-subscribers').classList.toggle('hidden', state.currentView !== 'subscribers');
+        document.getElementById('view-expenses').classList.toggle('hidden', state.currentView !== 'expenses');
+        document.getElementById('view-stats').classList.toggle('hidden', state.currentView !== 'stats');
+
+        document.querySelectorAll('.nav-btn').forEach(btn => {
+          const active = btn.dataset.view === state.currentView;
+          btn.className = `nav-btn flex flex-col items-center justify-center gap-0.5 py-1.5 px-2 rounded-xl text-xs transition ${active ? 'font-semibold text-teal-700 bg-teal-50' : 'font-medium text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:text-slate-100 hover:bg-slate-100'}`;
+        });
+
+        renderKPIs();
+        if (state.currentView === 'dashboard') {
+          renderQuickRegulars();
+          renderEntriesList();
+        } else if (state.currentView === 'subscribers') {
+          renderSubscribers();
+        } else if (state.currentView === 'expenses') {
+          renderExpenses();
+        } else {
+          renderStats();
+        }
+      }
+
+      function openCheckoutModal(id) {
+        const entry = state.entries.find(item => item.id === id);
+        if (!entry) return;
+        state.checkoutEntryId = id;
+
+        const now = new Date();
+        const todayStr = toDateStr(now);
+        const nowTimeStr = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+        const exitDateInput = document.getElementById('checkout-exit-date');
+        const exitTimeInput = document.getElementById('checkout-exit-time');
+        const depGroup = document.getElementById('checkout-departure-group');
+
+        exitDateInput.value = entry.exitDate || todayStr;
+        exitTimeInput.value = entry.exitTime || nowTimeStr;
+        depGroup.classList.toggle('hidden', entry.status !== 'parked' && Boolean(entry.exitTime));
+
+        const suggestedNights = entry.status === 'parked' ? Math.max(1, diffDays(entry.entryDate, exitDateInput.value)) : (entry.nights || 1);
+        const unitRate = Number(entry.unitRate != null ? entry.unitRate : entry.amount) || state.settings.defaultRate;
+
+        const nightsInput = document.getElementById('checkout-nights');
+        const nightsGroup = document.getElementById('checkout-nights-group');
+        const totalDisplay = document.getElementById('checkout-total-display');
+        const payGroup = document.getElementById('checkout-payment-group');
+        const confirmBtn = document.getElementById('btn-confirm-checkout');
+        const summaryEl = document.getElementById('checkout-summary');
+
+        const isSub = entry.paymentMethod === 'Abonnement';
+        nightsInput.value = suggestedNights;
+        nightsGroup.classList.toggle('hidden', isSub);
+
+        const updateTotalText = () => {
+          const n = Math.max(1, parseInt(nightsInput.value, 10) || 1);
+          totalDisplay.textContent = formatMoney(n * unitRate);
+        };
+        nightsInput.oninput = updateTotalText;
+        exitDateInput.onchange = () => {
+          if (entry.status === 'parked') {
+            nightsInput.value = Math.max(1, diffDays(entry.entryDate, exitDateInput.value));
+            updateTotalText();
+          }
+        };
+        updateTotalText();
+
+        summaryEl.innerHTML = `
+          <div class="font-bold text-slate-900 dark:text-slate-100">#${escapeHtml(entry.ticketNumber || 'T-000')} — ${escapeHtml(entry.plate)} ${entry.driver ? '(' + escapeHtml(entry.driver) + ')' : ''}</div>
+          <div class="text-xs text-slate-500 dark:text-slate-400 mt-1">Entré le ${entry.entryDate} à ${entry.entryTime} • Tarif/nuit : <strong class="text-slate-800 dark:text-slate-200">${isSub ? 'Abonné' : formatMoney(unitRate)}</strong></div>
+          <div class="text-xs mt-1">${entry.paid ? '<span class="text-emerald-700 font-semibold">Réglé (' + escapeHtml(entry.paymentMethod) + ')</span>' : '<span class="text-rose-600 font-semibold">Paiement en attente</span>'}</div>
+        `;
+
+        const needsPayment = !entry.paid || (!isSub && suggestedNights > 1);
+        payGroup.classList.toggle('hidden', entry.paid && suggestedNights <= 1);
+        confirmBtn.textContent = needsPayment ? 'Encaisser et valider' : 'Confirmer la sortie';
+        document.getElementById('modal-checkout').classList.remove('hidden');
+      }
+
+      function openReceiptModal(id) {
+        const entry = state.entries.find(item => item.id === id);
+        if (!entry) return;
+
+        const statusLine = entry.status === 'parked' ? 'Garé (En cours)' : `Départ : ${entry.exitDate || entry.entryDate} à ${entry.exitTime || '--:--'}`;
+        const payLine = entry.paymentMethod === 'Abonnement'
+          ? 'Forfait Abonné (Actif)'
+          : (entry.paid ? `Payé (${entry.paymentMethod}) — ${formatMoney(entry.amount)}` : `À régler : ${formatMoney(entry.amount)}`);
+
+        const text = [
+          `🅿️ *${state.settings.parkingName}*`,
+          `🎫 Ticket : #${entry.ticketNumber || 'T-000'}`,
+          `🛺 Engin : *${entry.plate}*`,
+          entry.driver ? `👤 Chauffeur : ${entry.driver}` : null,
+          `📅 Entrée : ${entry.entryDate} à ${entry.entryTime}`,
+          `📌 Statut : ${statusLine}`,
+          `💳 Paiement : ${payLine}`,
+          `Merci pour votre confiance !`
+        ].filter(Boolean).join('\n');
+
+        state.currentReceiptText = text;
+        document.getElementById('receipt-preview').textContent = text;
+
+        const cleanPhone = (entry.phone || '').replace(/\D/g, '');
+        const waPhone = cleanPhone.length === 10 ? '225' + cleanPhone : cleanPhone;
+        const waUrl = `https://wa.me/${waPhone}?text=${encodeURIComponent(text)}`;
+        document.getElementById('btn-whatsapp-link').href = waUrl;
+        document.getElementById('modal-receipt').classList.remove('hidden');
+      }
+
+      function copyText(text) {
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(text).then(() => showToast('Reçu copié !')).catch(() => fallbackCopy(text));
+        } else {
+          fallbackCopy(text);
+        }
+      }
+
+      function fallbackCopy(text) {
+        const ta = document.createElement('textarea');
+        ta.value = text;
+        document.body.appendChild(ta);
+        ta.select();
+        try {
+          document.execCommand('copy');
+          showToast('Reçu copié !');
+        } catch (e) {
+          showToast('Impossible de copier', 'error');
+        }
+        ta.remove();
+      }
+
+      function setupEventListeners() {
+        const now = new Date();
+        const todayStr = toDateStr(now);
+        document.getElementById('input-date').value = todayStr;
+        document.getElementById('input-time').value = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+        document.getElementById('input-amount').value = state.settings.defaultRate;
+        document.getElementById('sub-start').value = todayStr;
+        document.getElementById('exp-date').value = todayStr;
+
+        // Navigation
+        document.querySelectorAll('.nav-btn').forEach(btn => {
+          btn.addEventListener('click', () => {
+            state.currentView = btn.dataset.view;
+            renderAll();
+          });
+        });
+
+        // Clear demo
+        document.getElementById('btn-clear-demo').addEventListener('click', () => {
+          state.entries = [];
+          state.subscribers = [];
+          state.expenses = [];
+          state.ticketSeq = 1;
+          state.isDemo = false;
+          saveAllData();
+          renderAll();
+          showToast('Données d\'exemple effacées. Vous êtes prêt !', 'info');
+        });
+
+        // Quick regular select
+        document.getElementById('quick-regular-select').addEventListener('change', e => {
+          const opt = e.target.selectedOptions[0];
+          if (!opt || !opt.value) return;
+          document.getElementById('input-plate').value = opt.value;
+          document.getElementById('input-driver').value = opt.dataset.driver || '';
+          document.getElementById('input-phone').value = opt.dataset.phone || '';
+          if (opt.dataset.sub === '1') {
+            document.getElementById('input-payment').value = 'Abonnement';
+            document.getElementById('input-amount').value = 0;
+          } else {
+            document.getElementById('input-payment').value = 'Espèces';
+            document.getElementById('input-amount').value = state.settings.defaultRate;
+          }
+        });
+
+        // Auto-detect active subscriber when typing plate
+        document.getElementById('input-plate').addEventListener('blur', e => {
+          const sub = getActiveSubscriber(e.target.value, document.getElementById('input-date').value);
+          if (sub) {
+            if (!document.getElementById('input-driver').value) document.getElementById('input-driver').value = sub.driver;
+            if (!document.getElementById('input-phone').value) document.getElementById('input-phone').value = sub.phone || '';
+            document.getElementById('input-payment').value = 'Abonnement';
+            document.getElementById('input-amount').value = 0;
+            showToast(`Abonné actif reconnu : ${sub.driver}`, 'info');
+          }
+        });
+
+        // New entry submission
+        document.getElementById('entry-form').addEventListener('submit', e => {
+          e.preventDefault();
+          const plate = document.getElementById('input-plate').value.trim().toUpperCase();
+          if (!plate) return;
+
+          const paymentMethod = document.getElementById('input-payment').value;
+          const unitRate = paymentMethod === 'Abonnement' ? 0 : (Number(document.getElementById('input-amount').value) || 0);
+          const ticketNumber = formatTicket(state.ticketSeq++);
+
+          const newEntry = {
+            id: 'entry-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6),
+            ticketNumber,
+            plate,
+            driver: document.getElementById('input-driver').value.trim(),
+            phone: document.getElementById('input-phone').value.trim(),
+            entryDate: document.getElementById('input-date').value,
+            entryTime: document.getElementById('input-time').value,
+            exitTime: null,
+            unitRate,
+            nights: 1,
+            amount: unitRate,
+            paymentMethod,
+            paid: paymentMethod !== 'Impayé',
+            status: 'parked'
+          };
+
+          state.entries.unshift(newEntry);
+          saveAllData();
+          document.getElementById('input-plate').value = '';
+          document.getElementById('input-driver').value = '';
+          document.getElementById('input-phone').value = '';
+          document.getElementById('quick-regular-select').value = '';
+          document.getElementById('input-amount').value = state.settings.defaultRate;
+          document.getElementById('input-payment').value = 'Espèces';
+          renderAll();
+          showToast(`Entrée enregistrée : ${plate} (#${ticketNumber})`);
+        });
+
+        // Filter buttons
+        document.querySelectorAll('.filter-btn').forEach(btn => {
+          btn.addEventListener('click', () => {
+            state.filter = btn.dataset.filter;
+            document.querySelectorAll('.filter-btn').forEach(b => {
+              b.className = `filter-btn px-3 py-1.5 rounded-lg text-xs font-medium transition ${b.dataset.filter === state.filter ? 'tab-active' : 'tab-inactive'}`;
+            });
+            renderEntriesList();
+          });
+        });
+
+        document.getElementById('search-input').addEventListener('input', e => {
+          state.search = e.target.value;
+          renderEntriesList();
+        });
+
+        // Entry list delegation
+        document.getElementById('entries-list').addEventListener('click', e => {
+          const btn = e.target.closest('button[data-action]');
+          if (!btn) return;
+          const action = btn.dataset.action;
+          const id = btn.dataset.id;
+
+          if (action === 'ask-delete') {
+            state.confirmDeleteId = id;
+            renderEntriesList();
+          } else if (action === 'cancel-delete') {
+            state.confirmDeleteId = null;
+            renderEntriesList();
+          } else if (action === 'confirm-delete') {
+            state.entries = state.entries.filter(item => item.id !== id);
+            state.confirmDeleteId = null;
+            saveAllData();
+            renderAll();
+            showToast('Enregistrement supprimé', 'info');
+          } else if (action === 'checkout') {
+            openCheckoutModal(id);
+          } else if (action === 'receipt') {
+            openReceiptModal(id);
+          }
+        });
+
+        // Subscriber form & list
+        document.getElementById('sub-plan').addEventListener('change', e => {
+          document.getElementById('sub-amount').value = e.target.value === 'month' ? 12000 : 3000;
+        });
+
+        document.getElementById('sub-form').addEventListener('submit', e => {
+          e.preventDefault();
+          const plate = document.getElementById('sub-plate').value.trim().toUpperCase();
+          const driver = document.getElementById('sub-driver').value.trim();
+          const phone = document.getElementById('sub-phone').value.trim();
+          const plan = document.getElementById('sub-plan').value;
+          const amount = Number(document.getElementById('sub-amount').value) || 0;
+          const startDate = document.getElementById('sub-start').value;
+          const endDate = addDaysStr(startDate, plan === 'month' ? 30 : 7);
+
+          state.subscribers.unshift({
+            id: 'sub-' + Date.now(),
+            plate,
+            driver,
+            phone,
+            plan,
+            amount,
+            startDate,
+            endDate
+          });
+          saveAllData();
+          document.getElementById('sub-plate').value = '';
+          document.getElementById('sub-driver').value = '';
+          document.getElementById('sub-phone').value = '';
+          renderAll();
+          showToast(`Abonnement activé pour ${plate}`);
+        });
+
+        document.getElementById('subscribers-list').addEventListener('click', e => {
+          const btn = e.target.closest('button[data-sub-action]');
+          if (!btn) return;
+          const action = btn.dataset.subAction;
+          const id = btn.dataset.id;
+          if (action === 'ask-delete') {
+            state.confirmDeleteSubId = id;
+            renderSubscribers();
+          } else if (action === 'cancel-delete') {
+            state.confirmDeleteSubId = null;
+            renderSubscribers();
+          } else if (action === 'confirm-delete') {
+            state.subscribers = state.subscribers.filter(s => s.id !== id);
+            state.confirmDeleteSubId = null;
+            saveAllData();
+            renderAll();
+            showToast('Abonnement supprimé', 'info');
+          }
+        });
+
+        // Expense form & list
+        document.getElementById('expense-form').addEventListener('submit', e => {
+          e.preventDefault();
+          const label = document.getElementById('exp-label').value.trim();
+          const category = document.getElementById('exp-category').value;
+          const amount = Number(document.getElementById('exp-amount').value) || 0;
+          const date = document.getElementById('exp-date').value;
+          if (!label) return;
+
+          state.expenses.unshift({
+            id: 'exp-' + Date.now(),
+            label,
+            category,
+            amount,
+            date
+          });
+          saveAllData();
+          document.getElementById('exp-label').value = '';
+          document.getElementById('exp-amount').value = '';
+          renderAll();
+          showToast('Dépense enregistrée', 'info');
+        });
+
+        document.getElementById('expenses-list').addEventListener('click', e => {
+          const btn = e.target.closest('button[data-exp-action]');
+          if (!btn) return;
+          const action = btn.dataset.expAction;
+          const id = btn.dataset.id;
+          if (action === 'ask-delete') {
+            state.confirmDeleteExpId = id;
+            renderExpenses();
+          } else if (action === 'cancel-delete') {
+            state.confirmDeleteExpId = null;
+            renderExpenses();
+          } else if (action === 'confirm-delete') {
+            state.expenses = state.expenses.filter(ex => ex.id !== id);
+            state.confirmDeleteExpId = null;
+            saveAllData();
+            renderAll();
+            showToast('Dépense supprimée', 'info');
+          }
+        });
+
+        // Checkout Modal
+        const closeCheckout = () => {
+          state.checkoutEntryId = null;
+          document.getElementById('modal-checkout').classList.add('hidden');
+        };
+        document.getElementById('btn-close-checkout').addEventListener('click', closeCheckout);
+        document.getElementById('btn-cancel-checkout').addEventListener('click', closeCheckout);
+        document.getElementById('btn-confirm-checkout').addEventListener('click', () => {
+          const entry = state.entries.find(item => item.id === state.checkoutEntryId);
+          if (!entry) return;
+          const nowTime = new Date();
+          const isSub = entry.paymentMethod === 'Abonnement';
+          const nights = Math.max(1, parseInt(document.getElementById('checkout-nights').value, 10) || 1);
+          const unitRate = Number(entry.unitRate != null ? entry.unitRate : entry.amount) || state.settings.defaultRate;
+
+          if (entry.status === 'parked') {
+            entry.status = 'exited';
+            entry.exitDate = document.getElementById('checkout-exit-date').value || toDateStr(nowTime);
+            entry.exitTime = document.getElementById('checkout-exit-time').value || `${String(nowTime.getHours()).padStart(2, '0')}:${String(nowTime.getMinutes()).padStart(2, '0')}`;
+          }
+          if (!isSub) {
+            entry.nights = nights;
+            entry.amount = nights * unitRate;
+            if (!entry.paid) {
+              entry.paid = true;
+              entry.paymentMethod = document.getElementById('checkout-payment-method').value;
+            }
+          }
+          saveAllData();
+          closeCheckout();
+          renderAll();
+          showToast(`Sortie validée pour ${entry.plate}`);
+        });
+
+        // Receipt Modal
+        const closeReceipt = () => document.getElementById('modal-receipt').classList.add('hidden');
+        document.getElementById('btn-close-receipt').addEventListener('click', closeReceipt);
+        document.getElementById('btn-copy-receipt').addEventListener('click', () => copyText(state.currentReceiptText));
+
+        // Stats period controls
+        document.querySelectorAll('.period-btn').forEach(btn => {
+          btn.addEventListener('click', () => {
+            state.statsPeriod = btn.dataset.period;
+            state.periodOffset = 0;
+            renderStats();
+          });
+        });
+        document.getElementById('btn-prev-period').addEventListener('click', () => {
+          state.periodOffset -= 1;
+          renderStats();
+        });
+        document.getElementById('btn-next-period').addEventListener('click', () => {
+          state.periodOffset += 1;
+          renderStats();
+        });
+
+        // Settings Modal
+        const openSettings = () => {
+          document.getElementById('setting-name').value = state.settings.parkingName;
+          document.getElementById('setting-rate').value = state.settings.defaultRate;
+          document.getElementById('modal-settings').classList.remove('hidden');
+        };
+        const closeSettings = () => document.getElementById('modal-settings').classList.add('hidden');
+
+        document.getElementById('btn-open-settings').addEventListener('click', openSettings);
+        document.getElementById('btn-close-settings').addEventListener('click', closeSettings);
+
+        document.getElementById('settings-form').addEventListener('submit', e => {
+          e.preventDefault();
+          state.settings.parkingName = document.getElementById('setting-name').value.trim() || 'Tracker Parking';
+          state.settings.defaultRate = Number(document.getElementById('setting-rate').value) || 500;
+          saveToStorage(SETTINGS_KEY, state.settings);
+          document.getElementById('input-amount').value = state.settings.defaultRate;
+          closeSettings();
+          renderAll();
+          showToast('Paramètres mis à jour');
+        });
+
+        // Export CSV
+        document.getElementById('btn-export-csv').addEventListener('click', () => {
+          const headers = ['Ticket', 'Plaque', 'Chauffeur', 'Telephone', 'Date_Entree', 'Heure_Entree', 'Date_Sortie', 'Heure_Sortie', 'Nuits', 'Statut', 'Montant_FCFA', 'Paye', 'Mode_Paiement'];
+          const rows = state.entries.map(e => [
+            e.ticketNumber || '', e.plate, e.driver, e.phone, e.entryDate, e.entryTime, e.exitDate || '', e.exitTime || '', e.nights || 1, e.status === 'parked' ? 'Garé' : 'Sorti', e.amount, e.paid ? 'Oui' : 'Non', e.paymentMethod
+          ].map(v => `"${String(v || '').replace(/"/g, '""')}"`).join(';'));
+          const csv = '\uFEFF' + [headers.join(';'), ...rows].join('\n');
+          downloadBlob(csv, `parking-tricycles-${toDateStr(new Date())}.csv`, 'text/csv;charset=utf-8;');
+          showToast('Export CSV téléchargé');
+        });
+
+        // Export JSON
+        document.getElementById('btn-export-json').addEventListener('click', () => {
+          const payload = JSON.stringify({
+            settings: state.settings,
+            entries: state.entries,
+            subscribers: state.subscribers,
+            expenses: state.expenses,
+            ticketSeq: state.ticketSeq
+          }, null, 2);
+          downloadBlob(payload, `sauvegarde-parking-${toDateStr(new Date())}.json`, 'application/json');
+          showToast('Sauvegarde JSON téléchargée');
+        });
+
+        // Import JSON
+        document.getElementById('input-import-json').addEventListener('change', e => {
+          const file = e.target.files[0];
+          if (!file) return;
+          const reader = new FileReader();
+          reader.onload = ev => {
+            try {
+              const parsed = JSON.parse(ev.target.result);
+              if (Array.isArray(parsed.entries)) {
+                state.entries = parsed.entries;
+                state.subscribers = Array.isArray(parsed.subscribers) ? parsed.subscribers : [];
+                state.expenses = Array.isArray(parsed.expenses) ? parsed.expenses : [];
+                state.ticketSeq = parsed.ticketSeq || (state.entries.length + 1);
+                state.isDemo = false;
+                if (parsed.settings) {
+                  state.settings = { ...state.settings, ...parsed.settings };
+                  saveToStorage(SETTINGS_KEY, state.settings);
+                }
+                saveAllData();
+                closeSettings();
+                renderAll();
+                showToast(`${state.entries.length} enregistrements importés`);
+              } else {
+                showToast('Format JSON invalide', 'error');
+              }
+            } catch (err) {
+              showToast('Erreur de lecture du fichier', 'error');
+            }
+          };
+          reader.readAsText(file);
+          e.target.value = '';
+        });
+      }
+
+      function downloadBlob(content, filename, mime) {
+        const blob = new Blob([content], { type: mime });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = filename;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        URL.revokeObjectURL(url);
+      }
+
+      function isDarkMode() {
+        return window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+      }
+
+      if (window.matchMedia) {
+        const mq = window.matchMedia('(prefers-color-scheme: dark)');
+        const onSchemeChange = () => {
+          if (state.currentView === 'stats') renderStats();
+        };
+        if (mq.addEventListener) mq.addEventListener('change', onSchemeChange);
+      }
+
+      initData();
+      setupEventListeners();
+      renderAll();
+      if (window.lucide) window.lucide.createIcons();
+    })();
+  </script>
+</body>
+</html>
